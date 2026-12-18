@@ -1037,24 +1037,7 @@ public class Query implements IType, IReferenceable, Collection<IStruct>, Serial
 		for ( QueryColumn column : columns.values() ) {
 			// Missing values are null
 			Object value = row.containsKey( column.getName() ) ? row.get( column.getName() ) : null;
-			// This allows nulls which were turned into empty strings in the struct to be turned back into nulls
-			if ( queryNullToEmpty && !QueryColumnType.isStringType( column.getType() ) && value instanceof String castValue && castValue.isEmpty() ) {
-				value = null;
-			}
-			rowData[ i ] = context != null
-			    // This method will change things like Clob or Blob which we "hide" from the user to a String, byte[], etc, etc
-			    ? GenericJDBCDriver.transformValueStatic(
-			        column.getType().sqlType,
-			        // This method casts incoming values to the appropriate SQL type, but will leave things like Clob or Blob instances
-			        QueryColumnType.toSQLType(
-			            column.getType(),
-			            value,
-			            context,
-			            null
-			        ),
-			        null
-			    )
-			    : value;
+			rowData[ i ] = transformValue( context, column.getType(), value );
 			i++;
 		}
 		// We're ignoring extra keys in the struct that aren't query columns.
@@ -1084,16 +1067,7 @@ public class Query implements IType, IReferenceable, Collection<IStruct>, Serial
 			for ( int i = 0; i < castRow.length; i++ ) {
 				var sqlColType = colArray[ i ].getType();
 				// This method will change things like Clob or Blob which we "hide" from the user to a String, byte[], etc, etc
-				castRow[ i ] = GenericJDBCDriver.transformValueStatic(
-				    sqlColType.sqlType,
-				    // This method casts incoming values to the appropriate SQL type, but will leave things like Clob or Blob instances
-				    QueryColumnType.toSQLType(
-				        sqlColType,
-				        row[ i ],
-				        context,
-				        null
-				    ),
-				    null );
+				castRow[ i ] = transformValue( context, sqlColType, row[ i ] );
 			}
 			return addRow( castRow );
 		}
@@ -1152,6 +1126,37 @@ public class Query implements IType, IReferenceable, Collection<IStruct>, Serial
 			i++;
 		}
 		return struct;
+	}
+
+	/**
+	 * Normalizes and converts a value for storage in a query column.
+	 *
+	 * @param context    The context to use for type casting, or null to skip casting
+	 * @param columnType The query column type
+	 * @param value      The value to normalize and convert
+	 *
+	 * @return The normalized and converted value
+	 */
+	public static Object transformValue(
+		IBoxContext context,
+		QueryColumnType columnType,
+		Object value
+	) {
+		if ( queryNullToEmpty
+			&& !QueryColumnType.isStringType( columnType )
+			&& value instanceof String castValue
+			&& castValue.isEmpty()
+		) {
+			value = null;
+		}
+
+		return value != null && context != null
+			? GenericJDBCDriver.transformValueStatic(
+				columnType.sqlType,
+				QueryColumnType.toSQLType( columnType, value, context, null ),
+				null
+			)
+			: value;
 	}
 
 	/**
@@ -1558,10 +1563,7 @@ public class Query implements IType, IReferenceable, Collection<IStruct>, Serial
 	public Object assign( IBoxContext context, Key name, Object value ) {
 		QueryColumn		column		= getColumn( name );
 		QueryColumnType	columnType	= column.getType();
-		if ( Query.queryNullToEmpty && !QueryColumnType.isStringType( columnType ) && value instanceof String castValue && castValue.isEmpty() ) {
-			value = null;
-		}
-		value = GenericJDBCDriver.transformValueStatic( columnType.sqlType, QueryColumnType.toSQLType( columnType, value, context, null ), null );
+		value = transformValue( context, columnType, value );
 		column.setCell( getRowFromContext( context ), value );
 		return value;
 	}

@@ -18,7 +18,6 @@ import ortus.boxlang.runtime.bifs.BIF;
 import ortus.boxlang.runtime.bifs.BoxBIF;
 import ortus.boxlang.runtime.bifs.BoxMember;
 import ortus.boxlang.runtime.context.IBoxContext;
-import ortus.boxlang.runtime.jdbc.drivers.GenericJDBCDriver;
 import ortus.boxlang.runtime.scopes.ArgumentsScope;
 import ortus.boxlang.runtime.scopes.Key;
 import ortus.boxlang.runtime.types.Argument;
@@ -71,20 +70,7 @@ public class QuerySetCell extends BIF {
 		}
 
 		QueryColumnType columnType = query.getColumn( columnName ).getType();
-		if ( Query.queryNullToEmpty && !QueryColumnType.isStringType( columnType ) && value instanceof String castValue
-		    && castValue.isEmpty() ) {
-			value = null;
-		}
-		return query.setCell( columnName, rowNumber - 1, value != null ? GenericJDBCDriver.transformValueStatic(
-		    columnType.sqlType,
-		    QueryColumnType.toSQLType(
-		        columnType,
-		        value,
-		        context,
-		        null
-		    ),
-		    null
-		) : null
-		);
+
+		return query.setCell( columnName, rowNumber - 1, Query.transformValue( context, columnType, value ) );
 	}
 }
